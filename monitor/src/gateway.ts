@@ -22,6 +22,8 @@ const VAULT_ADDRESS = process.env.VAULT_ADDRESS?.toLowerCase() as Address;
 const FUTURES_ADDRESS = process.env.FUTURES_ADDRESS?.toLowerCase() as Address;
 const PERPS_ADDRESS = process.env.PERPS_ADDRESS?.toLowerCase() as Address;
 const MM_ADDRESS = process.env.MM_ADDRESS?.toLowerCase() as Address;
+const ORACLE_UPDATER_ADDRESS =
+  process.env.ORACLE_UPDATER_ADDRESS?.toLowerCase() as Address;
 /** Futures expiries the market maker quotes: the nearest N, like its `marketSelection: nearest`. */
 const MM_FUTURES_MARKETS = Number(process.env.MM_FUTURES_MARKETS ?? 3);
 /** Price levels read per book side; only emptiness and the top of book matter. */
@@ -427,6 +429,18 @@ export async function readMarketMaker(
   ];
 
   return { ethBalance, vaultBalance, portfolioIM, markets };
+}
+
+/**
+ * Native ETH on a gas wallet, at the latest block. Independent of the
+ * market-maker book read so a failed book check cannot hide an empty updater.
+ */
+export async function readEthBalance(address: Address): Promise<bigint> {
+  return chain.getBalance({ address });
+}
+
+export function oracleUpdaterAddress(): Address {
+  return ORACLE_UPDATER_ADDRESS;
 }
 
 /**

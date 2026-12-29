@@ -32,6 +32,7 @@ vault_monitoring = {
   # Market maker. Position thresholds are 80% of portfolio.dev.yml caps.
   mm_futures_markets           = 3
   mm_min_eth                   = 0.015
+  oracle_updater_min_eth       = 0.001
   mm_util_warn_pct             = 70
   mm_perps_position_warn_usd   = 16000
   mm_futures_position_warn_usd = 16000

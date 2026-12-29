@@ -204,6 +204,7 @@ resource "aws_lambda_function" "vault_mon" {
       FUTURES_ADDRESS               = var.vault_env.futures_address
       PERPS_ADDRESS                 = var.vault_env.perps_address
       MM_ADDRESS                    = var.vault_env.mm_address
+      ORACLE_UPDATER_ADDRESS        = var.vault_env.oracle_updater_address
       MM_FUTURES_MARKETS            = tostring(var.vault_monitoring.mm_futures_markets)
       MM_HEALTH_URL                 = "" # no /health read; the market maker runs outside this stack
       ETH_RPC_URL                   = "${local.vault_rpc_host}/${var.alchemy_api_key}"
@@ -1202,6 +1203,28 @@ resource "aws_cloudwatch_metric_alarm" "mm_eth_low" {
   })
 }
 
+resource "aws_cloudwatch_metric_alarm" "oracle_updater_eth_low" {
+  count               = var.vault_monitoring.create ? 1 : 0
+  provider            = aws.use1
+  alarm_name          = "${local.shortname}-oracle-updater-eth-low-${local.vault_mon_env}"
+  alarm_description   = "Oracle updater wallet has less than ${var.vault_monitoring.oracle_updater_min_eth} ETH for gas. When it runs out the hashprice keeper cannot submit blocks, the venues reject the price, and nothing liquidates. Send ETH to the ORACLE_UPDATER_ADDRESS in config/<env>.env. Warning only."
+  comparison_operator = "LessThanThreshold"
+  evaluation_periods  = 1
+  metric_name         = "OracleUpdaterEthBalance"
+  namespace           = local.vault_mon_ns
+  period              = 300
+  statistic           = "Minimum"
+  threshold           = var.vault_monitoring.oracle_updater_min_eth
+  treat_missing_data  = "ignore"
+  alarm_actions       = local.vault_warning_actions
+  ok_actions          = local.vault_warning_actions
+
+  tags = merge(var.default_tags, var.foundation_tags, {
+    Name       = "Col-Mar Oracle Updater ETH Low"
+    Capability = "Monitoring"
+  })
+}
+
 resource "aws_cloudwatch_metric_alarm" "market_check_success" {
   count               = var.vault_monitoring.create ? 1 : 0
   provider            = aws.use1
@@ -1795,15 +1818,19 @@ resource "aws_cloudwatch_dashboard" "vault" {
           width  = 8
           height = 6
           properties = {
-            title  = "Market-maker ETH for gas"
+            title  = "Gas wallets (ETH)"
             region = var.default_region
             period = 300
             view   = "timeSeries"
             metrics = [
-              [local.vault_mon_ns, "MmEthBalance", { label = "ETH", stat = "Minimum" }],
+              [local.vault_mon_ns, "MmEthBalance", { label = "Market maker", stat = "Minimum" }],
+              [local.vault_mon_ns, "OracleUpdaterEthBalance", { label = "Oracle updater", stat = "Minimum" }],
             ]
-            annotations = { horizontal = [{ label = "low", value = var.vault_monitoring.mm_min_eth }] }
-            yAxis       = { left = { min = 0 } }
+            annotations = { horizontal = [
+              { label = "MM low", value = var.vault_monitoring.mm_min_eth },
+              { label = "Updater low", value = var.vault_monitoring.oracle_updater_min_eth },
+            ] }
+            yAxis = { left = { min = 0 } }
           }
         },
         {

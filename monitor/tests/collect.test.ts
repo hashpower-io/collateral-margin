@@ -29,6 +29,7 @@ process.env.VAULT_ADDRESS = "0x0000000000000000000000000000000000000001";
 process.env.FUTURES_ADDRESS = "0x0000000000000000000000000000000000000002";
 process.env.PERPS_ADDRESS = "0x0000000000000000000000000000000000000003";
 process.env.MM_ADDRESS = "0x0000000000000000000000000000000000000004";
+process.env.ORACLE_UPDATER_ADDRESS = "0x0000000000000000000000000000000000000005";
 process.env.MM_FUTURES_MARKETS = "3";
 process.env.MM_HEALTH_URL = "https://mm.test/health/raw";
 process.env.BITCOIN_RPC_URL = "https://btc.test/v2/key";
@@ -101,6 +102,7 @@ const glideAbi = parseAbi([
 /** Listed futures expiries (12:00 UTC): 2026-11-25, 2026-12-25, 2027-01-24, 2027-02-23. */
 const [EXP1, EXP2, EXP3, EXP4] = [1_795_608_000n, 1_798_200_000n, 1_800_792_000n, 1_803_384_000n];
 let failMarketMaker = false;
+let failOracleUpdater = false;
 /** CF-321: an expiry settling after the halving, marked and quoted at about half the index. */
 let postHalvingExpiry: bigint | undefined;
 let failHealth = false;
@@ -486,6 +488,16 @@ function rpc(request: { id: number; method: string; params: unknown[] }) {
     case "eth_blockNumber":
       result = toHex(BLOCK + 3);
       break;
+    case "eth_getBalance": {
+      if (failOracleUpdater) throw new Error("updater balance read failed");
+      const [address] = params as [string, string];
+      assert.equal(
+        address.toLowerCase(),
+        process.env.ORACLE_UPDATER_ADDRESS,
+      );
+      result = toHex(98_000_000_000_000_000n);
+      break;
+    }
     case "eth_getBlockByNumber":
       result = {
         number: toHex(BLOCK),
@@ -964,6 +976,12 @@ describe("collect", () => {
     assert.equal(value("MarketCheckSuccess"), 1);
   });
 
+  it("reports the oracle updater gas balance", () => {
+    assert.equal(value("OracleUpdaterEthBalance"), 0.098);
+    assert.equal(value("OracleUpdaterCheckSuccess"), 1);
+    assert.match(summary, /updater_eth=0.098/);
+  });
+
   it("keeps the vault check alive when the market-maker reads fail", async () => {
     failMarketMaker = true;
     try {
@@ -977,8 +995,32 @@ describe("collect", () => {
       );
       assert.equal(check?.Value, 0);
       assert.match(result.summary, /mm=failed/);
+      const updater = result.points.find(
+        (p) => p.MetricName === "OracleUpdaterEthBalance",
+      );
+      assert.equal(updater?.Value, 0.098);
     } finally {
       failMarketMaker = false;
+    }
+  });
+
+  it("keeps the vault and market-maker checks alive when the updater gas read fails", async () => {
+    failOracleUpdater = true;
+    try {
+      const { collect } = await import("../src/index.ts");
+      const result = await collect();
+      const names = result.points.map((p) => p.MetricName);
+      assert.ok(names.includes("InsuranceDebt"));
+      assert.ok(names.includes("MmEthBalance"));
+      assert.ok(!names.includes("OracleUpdaterEthBalance"));
+      const check = result.points.find(
+        (p) => p.MetricName === "OracleUpdaterCheckSuccess",
+      );
+      assert.equal(check?.Value, 0);
+      assert.match(result.summary, /updater_eth=failed/);
+      assert.match(result.summary, /failed=oracle_updater/);
+    } finally {
+      failOracleUpdater = false;
     }
   });
 
