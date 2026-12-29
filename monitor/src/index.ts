@@ -1,6 +1,6 @@
 /**
- * Insurance-fund debt and protocol-backstop monitor, plus order-book liquidity
- * and market-maker funds.
+ * Insurance-fund debt and protocol-backstop monitor, plus order-book liquidity,
+ * market-maker funds, and oracle-updater gas.
  *
  * One GraphQL query against the vault subgraph, then eth_calls pinned to the
  * subgraph's block: the vault's USDC balance for the backing check, and the
@@ -31,6 +31,8 @@ import {
   readBlockTimestamp,
   readChainState,
   readGlide,
+  oracleUpdaterAddress,
+  readEthBalance,
   readMarketMaker,
   readMarketMakerHealth,
   readPointsMeta,
@@ -96,6 +98,7 @@ export async function collect(): Promise<{
     headBlock,
     pointsMeta,
     maker,
+    oracleUpdaterEth,
     makerHealth,
     bitcoinTip,
     publicTips,
@@ -120,6 +123,13 @@ export async function collect(): Promise<{
       readMarketMaker(at, vault.marginEngine).catch((error) => {
         failed.push("market_maker");
         log(`market maker check failed: ${describeError(error)}`);
+        return null;
+      }),
+      // Best-effort and independent of the book read: an empty updater wallet
+      // stops oracle submissions even when the market-maker check fails.
+      readEthBalance(oracleUpdaterAddress()).catch((error) => {
+        failed.push("oracle_updater");
+        log(`oracle updater gas check failed: ${describeError(error)}`);
         return null;
       }),
       MM_HEALTH_URL
@@ -425,6 +435,14 @@ export async function collect(): Promise<{
   const book = maker ? marketMakerMetrics(maker, decimals) : null;
   points.push(...(book?.points ?? []));
   points.push(metric("MarketCheckSuccess", book ? 1 : 0, "Count"));
+  if (oracleUpdaterEth !== null) {
+    points.push(
+      metric("OracleUpdaterEthBalance", toUnits(oracleUpdaterEth, 18)),
+    );
+  }
+  points.push(
+    metric("OracleUpdaterCheckSuccess", oracleUpdaterEth !== null ? 1 : 0, "Count"),
+  );
 
   let healthSummary = "";
   if (makerHealth !== undefined) {
@@ -436,7 +454,7 @@ export async function collect(): Promise<{
 
   const summary =
     `block=${block} head=${head} behind=${behind} age=${age}s debt=${vault.insuranceDebt} gap_raw=${gapRaw} ` +
-    `halted=${vault.halted} backstop_equity=${equity} ${book?.summary ?? "mm=failed"}${healthSummary}` +
+    `halted=${vault.halted} backstop_equity=${equity} ${book?.summary ?? "mm=failed"} updater_eth=${oracleUpdaterEth !== null ? toUnits(oracleUpdaterEth, 18) : "failed"}${healthSummary}` +
     (failed.length ? ` failed=${failed.sort().join(",")}` : "");
   points.push(metric("PartialCheckFailures", failed.length, "Count"));
   return { points, summary };

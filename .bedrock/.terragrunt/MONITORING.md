@@ -59,4 +59,5 @@ Use this pattern when different severities must page differently.
 ## This repo
 
 - Vault: `07_col_mar_vault_mon.tf`
+- Gas wallets: market maker (`MM_ADDRESS`) and oracle updater (`ORACLE_UPDATER_ADDRESS`) from `config/<env>.env`. Thresholds are `vault_monitoring.mm_min_eth` and `vault_monitoring.oracle_updater_min_eth`. Both alarms warn to Slack.
 - Topic names: `.bedrock/02-dev` / `04-lmn` → `vault_monitoring {}`

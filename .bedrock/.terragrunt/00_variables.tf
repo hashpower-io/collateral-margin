@@ -123,6 +123,9 @@ variable "vault_monitoring" {
     # maxPositionNotionalUsd caps in market-maker/configs/portfolio.<env>.yml.
     mm_futures_markets           = number
     mm_min_eth                   = number
+    # Oracle updater (ORACLE_UPDATER_ADDRESS). Gas only; the keeper cannot
+    # submit HashpriceBTC updates when this wallet is empty.
+    oracle_updater_min_eth       = number
     mm_util_warn_pct             = number
     mm_perps_position_warn_usd   = number
     mm_futures_position_warn_usd = number
@@ -146,6 +149,7 @@ variable "vault_monitoring" {
     devops_alerts_topic_name     = ""
     mm_futures_markets           = 3
     mm_min_eth                   = 0.05
+    oracle_updater_min_eth       = 0.025
     mm_util_warn_pct             = 70
     mm_perps_position_warn_usd   = 1000
     mm_futures_position_warn_usd = 1000
@@ -156,7 +160,7 @@ variable "vault_monitoring" {
 }
 
 variable "vault_env" {
-  description = "Vault monitor addresses and subgraph URLs from config/dev.env or config/prd.env (VAULT_ADDRESS, FUTURES_ADDRESS, PERPS_ADDRESS, MM_ADDRESS, VAULT_SUBGRAPH_URL, POINTS_SUBGRAPH_URL, FUTURES_SUBGRAPH_URL, DERIVATIVES_SUBGRAPH_URL, HASHPRICE_ORACLE_SUBGRAPH_URL). All required; the Lambda does not validate its environment."
+  description = "Vault monitor addresses and subgraph URLs from config/dev.env or config/prd.env (VAULT_ADDRESS, FUTURES_ADDRESS, PERPS_ADDRESS, MM_ADDRESS, ORACLE_UPDATER_ADDRESS, VAULT_SUBGRAPH_URL, POINTS_SUBGRAPH_URL, FUTURES_SUBGRAPH_URL, DERIVATIVES_SUBGRAPH_URL, HASHPRICE_ORACLE_SUBGRAPH_URL). All required; the Lambda does not validate its environment."
   type = object({
     subgraph_url             = string
     points_subgraph_url      = string
@@ -167,6 +171,7 @@ variable "vault_env" {
     futures_address          = string
     perps_address            = string
     mm_address               = string
+    oracle_updater_address   = string
   })
   validation {
     condition     = alltrue([for value in values(var.vault_env) : value != ""])
